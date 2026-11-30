@@ -39,16 +39,20 @@ Grok Build 的桌面 Agent 客户端。**不重新实现模型调用**，而是�
 
 ## 快速开始
 
-### 方式一：安装包（推荐）
+### 方式一：直接下载（推荐）
 
-**Windows**
+Windows 安装包发布在 [GitHub Releases](https://github.com/lanshare-git/GrokBuildDesktop/releases/latest)。当前版本 **[0.41.8 直接下载](https://github.com/lanshare-git/GrokBuildDesktop/releases/download/v0.41.8/GrokBuildDesktop.Setup.0.41.8.exe)**（文件名 `GrokBuildDesktop.Setup.0.41.8.exe`）。双击安装即可，可自选安装目录，并生成开始菜单快捷方式。
+
+使用前仍需本机已安装终端版 Grok Build，并完成 `grok login`。桌面端会复用该登录态。
+
+> 首次运行若被 Windows SmartScreen 拦下（应用未做代码签名），点「更多信息」→「仍要运行」。
+
+自己从源码打包时，产物在：
 
 | 产物 | 路径 | 说明 |
 | --- | --- | --- |
 | 免安装版 | `dist/win-unpacked/Grok Build Desktop.exe` | 双击即用，免安装。整个 `win-unpacked` 目录需保持完整，可整体拷贝到别处 |
-| 安装包 | `dist/Grok Build Desktop Setup <版本号>.exe` | 双击安装，可自选安装目录，生成开始菜单快捷方式 |
-
-> 首次运行若被 Windows SmartScreen 拦下（应用未做代码签名），点「更多信息」→「仍要运行」。
+| 安装包 | `dist/GrokBuildDesktop Setup <版本号>.exe` | 双击安装，可自选安装目录，生成开始菜单快捷方式 |
 
 **Linux（Debian / Ubuntu）**
 
