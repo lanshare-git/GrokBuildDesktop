@@ -14,7 +14,12 @@ import { join } from 'node:path'
 import { AcpClient } from './client'
 import { proxyEnv, readConfig } from '../config'
 import { t } from '../i18n'
-import { coercePermissionMode } from '../../shared/types'
+import {
+  coercePermissionMode,
+  grokPermissionModeNotifyParams,
+  grokPermissionSessionMeta,
+  GROK_YOLO_MODE_CHANGED_METHOD
+} from '../../shared/types'
 import type {
   AcpToolCall,
   AvailableCommand,
@@ -491,10 +496,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const client = this.requireClient()
 
     const mode = coercePermissionMode(options.permissionMode ?? this.permissionModeDefault)
-    const meta: Record<string, unknown> = {}
-    // bypassPermissions 可在创建时经 _meta.yoloMode 直接带上；
-    // 其余模式 session/new 不识别，创建后再用 session/set_mode 切换（见下方）
-    if (mode === 'bypassPermissions') meta.yoloMode = true
+    // 权限种子走 _meta.yoloMode / autoMode；运行时切换走 _x.ai/yolo_mode_changed。
+    // 切勿再把 auto / bypassPermissions 等丢给 session/set_mode（只认 default/plan）。
+    const meta: Record<string, unknown> = {
+      ...grokPermissionSessionMeta(mode)
+    }
     if (options.rules) meta.rules = options.rules
 
     const result = await client.request<SessionNewResult>('session/new', {
@@ -524,14 +530,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.log(`[config] 设置推理强度失败：${(err as Error).message}`)
       }
     }
-    // 非 bypass 模式（default/auto/acceptEdits/dontAsk）创建时不带 yoloMode，
-    // 这里立即切到目标模式。bypassPermissions 已由 yoloMode 带上，无需重复切换。
-    if (mode !== 'bypassPermissions') {
-      try {
-        await this.setPermissionMode(result.sessionId, mode)
-      } catch (err) {
-        this.log(`[config] 设置权限模式失败：${(err as Error).message}`)
-      }
+    // meta 已带上 yolo/auto；再发一次 notify，覆盖 default/acceptEdits/dontAsk，
+    // 并保证与顶栏当前选择一致（notify 无响应，失败只记日志）。
+    try {
+      await this.setPermissionMode(result.sessionId, mode)
+    } catch (err) {
+      this.log(`[config] 设置权限模式失败：${(err as Error).message}`)
     }
 
     return result
@@ -709,16 +713,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /**
-   * 切换会话的权限模式（ACP session/set_mode，实测有效）。
-   *  - 'bypassPermissions' = 自动批准（always-approve / yolo）：工具调用不再逐个询问，
-   *    deny 规则和 hook 仍然生效
-   *  - 'default' = 询问模式：每个工具执行前弹请求
+   * 切换会话的权限模式。
+   *
+   * 当前 grok 的 `session/set_mode` 只接受 ACP 会话形态 `default` / `plan`，
+   * **不接受** `auto` / `bypassPermissions` 等权限档位（会报 unknown mode id）。
+   * 权限档位改走扩展通知 `_x.ai/yolo_mode_changed`（无响应；参数见
+   * `grokPermissionModeNotifyParams`）。
    */
   async setPermissionMode(sessionId: string, modeId: string): Promise<void> {
     const client = this.requireClient()
     // plan 是占位模式，不拦截写文件。旧界面或旧持久化仍可能传来，改送 dontAsk。
-    const resolved = modeId === 'plan' ? 'dontAsk' : modeId
-    await client.request('session/set_mode', { sessionId, modeId: resolved })
+    const resolved = coercePermissionMode(
+      (modeId === 'plan' ? 'dontAsk' : modeId) as PermissionMode
+    )
+    client.notify(
+      GROK_YOLO_MODE_CHANGED_METHOD,
+      grokPermissionModeNotifyParams(sessionId, resolved)
+    )
   }
 
   /**

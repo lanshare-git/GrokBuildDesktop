@@ -129,7 +129,13 @@ try {
   const s = await send("session/new", { cwd: "D:\\项目\\Grok Build", mcpServers: [] });
   const sid = s?.sessionId;
   mark(`session/new -> ${sid}`);
-  await send("session/set_mode", { sessionId: sid, modeId: "bypassPermissions" }, "完全访问");
+  notify("_x.ai/yolo_mode_changed", {
+    sessionId: sid,
+    yolo_mode: true,
+    auto_mode: false,
+    permission_mode: "always-approve",
+  });
+  mark("yolo_mode_changed -> bypassPermissions（完全访问）");
 
   // 发起会长时间占用 tool 的任务（不 await）
   const p1 = send("session/prompt", { sessionId: sid, prompt: [{ type: "text", text: SLOW_CMD }] }, "慢工具任务");

@@ -22,8 +22,13 @@ async function probe() {
   sessionId = s.sessionId
   log('[ok] session/new ->', sessionId)
 
-  await c.request('session/set_mode', { sessionId, modeId: 'bypassPermissions' })
-  log('[ok] set_mode bypassPermissions')
+  c.notify('_x.ai/yolo_mode_changed', {
+    sessionId,
+    yolo_mode: true,
+    auto_mode: false,
+    permission_mode: 'always-approve'
+  })
+  log('[ok] yolo_mode_changed bypassPermissions')
 
   const promptPromise = c.request('session/prompt', {
     sessionId,

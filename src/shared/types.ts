@@ -735,13 +735,17 @@ export interface ImageAttachment {
 }
 
 /**
- * grok 权限模式（ACP `session/set_mode` 的 modeId，见 grok 官方文档）：
+ * grok 权限模式（桌面端枚举；落到 ACP 时见下方 `grokPermission*` 辅助函数）：
  *  - `default`          只读工具与内置只读 shell 免询问，其余每次询问（Codex「请求批准」）
  *  - `auto`             安全分类器放行日常操作，仅风险操作弹窗（Codex「帮我审批」）
  *  - `acceptEdits`      文件编辑免询问，其他工具仍逐次询问
  *  - `dontAsk`          仅 allow 规则内的工具免询问，最严格
  *  - `bypassPermissions` 全部放行（always-approve/yolo；deny 规则与 hook 仍生效）
  *  - `plan`             仅兼容旧数据。ACP 收下这个名字，但不拦截写文件，界面不再提供
+ *
+ * ⚠️ 不要再把这些 id 丢给 `session/set_mode`：当前 grok（1.0.96 起实测）该接口
+ * 只认 ACP 会话形态 `default` / `plan`。权限档位走 `_meta.yoloMode` / `_meta.autoMode`
+ * （创建）与 `_x.ai/yolo_mode_changed` 通知（运行时切换）。
  */
 export type PermissionMode =
   | 'default'
@@ -757,6 +761,48 @@ export type PermissionMode =
  */
 export function coercePermissionMode(mode: PermissionMode): PermissionMode {
   return mode === 'plan' ? 'dontAsk' : mode
+}
+
+/** 打在 session/new `_meta.clientIdentifier` 上，供 grok 识别本客户端拥有的会话。 */
+export const GROK_ACP_CLIENT_IDENTIFIER = 'grok-build-desktop'
+
+/** 运行时切换权限模式的 ACP 扩展通知（线缆名必须带 `_` 前缀）。 */
+export const GROK_YOLO_MODE_CHANGED_METHOD = '_x.ai/yolo_mode_changed'
+
+/**
+ * 创建会话时写入 `_meta` 的权限种子：`yoloMode` / `autoMode`。
+ * 其余档位（default / acceptEdits / dontAsk）创建后再靠 notify 补齐。
+ */
+export function grokPermissionSessionMeta(mode: PermissionMode): Record<string, unknown> {
+  const resolved = coercePermissionMode(mode)
+  const meta: Record<string, unknown> = { clientIdentifier: GROK_ACP_CLIENT_IDENTIFIER }
+  if (resolved === 'bypassPermissions') meta.yoloMode = true
+  if (resolved === 'auto') meta.autoMode = true
+  return meta
+}
+
+/**
+ * `_x.ai/yolo_mode_changed` 通知参数。
+ * `permission_mode` 用 grok 规范名（always-approve / auto / ask）；
+ * acceptEdits / dontAsk 原样透传（agent 若未识别会落到 ask）。
+ */
+export function grokPermissionModeNotifyParams(
+  sessionId: string,
+  mode: PermissionMode
+): Record<string, unknown> {
+  const resolved = coercePermissionMode(mode)
+  const bypass = resolved === 'bypassPermissions'
+  const auto = resolved === 'auto'
+  let permission_mode = 'ask'
+  if (bypass) permission_mode = 'always-approve'
+  else if (auto) permission_mode = 'auto'
+  else if (resolved === 'acceptEdits' || resolved === 'dontAsk') permission_mode = resolved
+  return {
+    sessionId,
+    yolo_mode: bypass,
+    auto_mode: auto,
+    permission_mode
+  }
 }
 
 /** 主目录纯聊天强制使用的模式：不在 allow 规则里的工具直接拒绝，编辑不会执行。 */

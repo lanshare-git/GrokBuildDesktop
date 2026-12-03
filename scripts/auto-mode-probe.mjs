@@ -108,8 +108,20 @@ try {
   console.log("[ok] initialize");
   const s = await send("session/new", { cwd: "D:\\项目\\Grok Build", mcpServers: [] });
   console.log(`[ok] session/new -> ${s?.sessionId} (默认 ask 模式)`);
-  await send("session/set_mode", { sessionId: s?.sessionId, modeId: "auto" });
-  console.log("[ok] set_mode -> auto");
+  // 权限档位不能走 session/set_mode（只认 default/plan）；用 _x.ai/yolo_mode_changed
+  proc.stdin.write(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "_x.ai/yolo_mode_changed",
+      params: {
+        sessionId: s?.sessionId,
+        yolo_mode: false,
+        auto_mode: true,
+        permission_mode: "auto",
+      },
+    }) + "\n"
+  );
+  console.log("[ok] yolo_mode_changed -> auto");
 
   for (const p of PROMPTS) {
     console.log(`\n----- prompt: ${p.label} -----`);

@@ -117,7 +117,19 @@ try {
   const s = await send("session/new", { cwd: "D:\\项目\\Grok Build", mcpServers: [] });
   const sid = s?.sessionId;
   mark(`session/new -> ${sid}`);
-  await send("session/set_mode", { sessionId: sid, modeId: "bypassPermissions" }, "完全访问");
+  proc.stdin.write(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "_x.ai/yolo_mode_changed",
+      params: {
+        sessionId: sid,
+        yolo_mode: true,
+        auto_mode: false,
+        permission_mode: "always-approve",
+      },
+    }) + "\n"
+  );
+  console.log("[ok] yolo_mode_changed -> bypassPermissions（完全访问）");
 
   // 第 1 个：慢任务（不 await，让它在后台跑）
   mark("=== 发起慢任务 prompt #1（不等待）===");
